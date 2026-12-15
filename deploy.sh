@@ -42,6 +42,61 @@ ensure_remote_dir() {
     ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "mkdir -p $1"
 }
 
+# 在服务器上按 package.json/package-lock.json 哈希检查并安装依赖
+ensure_remote_npm_deps() {
+    local rel_dir="$1"
+    local label="$2"
+    info "检查服务器 $label 依赖..."
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "bash -s -- '$SERVER_BASE/$rel_dir'" <<'REMOTE'
+set -e
+dir="$1"
+cd "$dir"
+hash_files=""
+[ -f package.json ] && hash_files="$hash_files package.json"
+[ -f package-lock.json ] && hash_files="$hash_files package-lock.json"
+current_hash=$(sha256sum $hash_files | sha256sum | awk '{print $1}')
+stored_hash=$(cat node_modules/.deploy-deps-hash 2>/dev/null || true)
+if [ ! -d node_modules ] || [ "$current_hash" != "$stored_hash" ]; then
+    echo "安装/更新依赖: $dir"
+    npm install --no-audit --no-fund
+fi
+sha256sum $hash_files | sha256sum | awk '{print $1}' > node_modules/.deploy-deps-hash
+REMOTE
+    ok "$label 依赖已就绪"
+}
+
+# 重启或启动 PM2 服务
+restart_pm2_service() {
+    local service_name="$1"
+    local rel_dir="$2"
+    local script_path="$3"
+    info "重启/启动 PM2 服务: $service_name ..."
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "bash -s -- '$SERVER_BASE/$rel_dir' '$service_name' '$script_path'" <<'REMOTE'
+set -e
+dir="$1"
+name="$2"
+script="$3"
+cd "$dir"
+if pm2 describe "$name" >/dev/null 2>&1; then
+    pm2 restart "$name" --update-env
+else
+    pm2 start "$script" --name "$name"
+fi
+pm2 save >/dev/null 2>&1 || true
+REMOTE
+    ok "PM2 服务 $service_name 已运行"
+}
+
+# 通过 SSH 在服务器本机执行 HTTP 健康检查
+remote_http_check() {
+    local url="$1"
+    local label="$2"
+    info "健康检查: $label ($url)"
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
+        "if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 8 -H 'Host: $SERVER_HOST' '$url' >/dev/null; else wget -q -O /dev/null --header='Host: $SERVER_HOST' '$url'; fi"
+    ok "$label 健康检查通过"
+}
+
 # --- 服务器端内容构建辅助函数 --------------------------------------
 sync_content_build_scripts() {
     info "同步内容扫描与预打包脚本..."
@@ -66,9 +121,10 @@ refresh_server_content() {
 }
 
 build_frontend_on_server() {
+    ensure_remote_npm_deps "frontend" "前端"
     info "在服务器上基于服务器内容生成课程页面并构建前端..."
     ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
-        "cd $SERVER_BASE/frontend && if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install; fi && npm run build"
+        "cd $SERVER_BASE/frontend && npm run build"
     ok "服务器端前端构建完成"
 }
 
@@ -108,24 +164,24 @@ deploy_server() {
         "$LOCAL_ROOT/server/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/server/"
 
-    info "安装依赖并重启 PM2 服务..."
-    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
-        "cd $SERVER_BASE/server && pm2 restart download-server"
+    ensure_remote_npm_deps "server" "下载服务器"
+    restart_pm2_service "download-server" "server" "download-server.js"
+    remote_http_check "http://127.0.0.1:8787/health" "下载服务器"
     ok "下载服务器部署完成"
 }
 
 # --- 管理后台部署 --------------------------------------------------
 deploy_admin() {
     local CLIENT_DIR="$LOCAL_ROOT/admin/client"
-    local VITE_DEV="$CLIENT_DIR/vite.config.js"
-    local VITE_DEPLOY="$CLIENT_DIR/vite.config.js.deploy"
 
     info "构建管理后台前端（使用生产 base）..."
-    cp "$VITE_DEV" "$VITE_DEV.dev.bak"
-    cp "$VITE_DEPLOY" "$VITE_DEV"
-    cd "$CLIENT_DIR"
-    npm run build
-    mv "$VITE_DEV.dev.bak" "$VITE_DEV"
+    (
+        cd "$CLIENT_DIR"
+        cp vite.config.js vite.config.js.dev.bak
+        trap 'mv -f vite.config.js.dev.bak vite.config.js' EXIT
+        cp vite.config.js.deploy vite.config.js
+        npm run build
+    )
     ok "管理后台前端构建完成"
 
     ensure_remote_dir "$SERVER_BASE/admin"
@@ -143,9 +199,9 @@ deploy_admin() {
         "$LOCAL_ROOT/admin/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/admin/"
 
-    info "安装依赖并重启 PM2 服务..."
-    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
-        "cd $SERVER_BASE/admin/server && pm2 restart admin-server"
+    ensure_remote_npm_deps "admin/server" "管理后台服务端"
+    restart_pm2_service "admin-server" "admin/server" "src/index.js"
+    remote_http_check "http://127.0.0.1:3001/health" "管理后台服务"
     ok "管理后台部署完成"
 }
 
@@ -154,6 +210,7 @@ deploy_content() {
     sync_content_build_scripts
     refresh_server_content
     build_frontend_on_server
+    remote_http_check "http://127.0.0.1/" "前端页面"
     ok "服务器内容与前端页面更新完成"
 }
 
@@ -163,7 +220,8 @@ deploy_nginx() {
     local NGINX_ENABLED="/etc/nginx/sites-enabled/coursesharing"
 
     info "同步 Nginx 配置..."
-    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "cp $NGINX_CONF ${NGINX_CONF}.bak.\$(date +%Y%m%d%H%M%S)"
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
+        "mkdir -p /etc/nginx/sites-available && if [ -f $NGINX_CONF ]; then cp $NGINX_CONF ${NGINX_CONF}.bak.\$(date +%Y%m%d%H%M%S); fi"
     rsync -avz -e "ssh $SSH_OPTS" \
         "$LOCAL_ROOT/nginx.conf" \
         "$SERVER_USER@$SERVER_HOST:$NGINX_CONF"
@@ -186,6 +244,7 @@ case "$COMPONENT" in
     frontend)
         deploy_frontend
         ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "nginx -t && systemctl reload nginx"
+        remote_http_check "http://127.0.0.1/" "前端页面"
         ;;
     server|download)
         deploy_server
@@ -204,6 +263,10 @@ case "$COMPONENT" in
         deploy_server
         deploy_admin
         deploy_nginx
+        remote_http_check "http://127.0.0.1/" "前端页面"
+        remote_http_check "http://127.0.0.1/admin/" "管理后台界面"
+        remote_http_check "http://127.0.0.1:8787/health" "下载服务器"
+        remote_http_check "http://127.0.0.1:3001/health" "管理后台服务"
         ;;
     *)
         echo "用法: bash deploy.sh [frontend|server|admin|nginx|content|all]"

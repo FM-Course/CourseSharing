@@ -1,0 +1,31 @@
+{
+  "name": "course-sharing-upload",
+  "version": "1.0.0",
+  "description": "Course sharing management scripts - local file download server and frontend information management",
+  "type": "module",
+  "main": "upload-incremental.js",
+  "scripts": {
+    "dev": "bash update/scripts/dev-all.sh",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:server": "cd server && node download-server.js",
+    "content:scan": "node update/scripts/update-frontend-info.js",
+    "content:scan:manifest-only": "node update/scripts/update-frontend-info.js --manifest-only",
+    "content:prepackage": "node update/scripts/prepackage-folders.js",
+    "content:upload:prepacked": "node update/scripts/upload-prepacked.js",
+    "content:upload:prepacked:local": "node update/scripts/upload-prepacked.js --debug"
+  },
+  "keywords": [
+    "course-sharing",
+    "download-server",
+    "file-sharing",
+    "education"
+  ],
+  "author": "Course Sharing Team",
+  "private": "true",
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

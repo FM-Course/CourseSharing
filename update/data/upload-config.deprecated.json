@@ -1,0 +1,12 @@
+{
+  "bucketName": "fm-course-sharing",
+  "accountId": "YOUR_ACCOUNT_ID",
+  "contentDir": "../content",
+  "skipExtensions": [".DS_Store", ".gitkeep", ".gitignore"],
+  "skipDirectories": [".git", "node_modules"],
+  "maxConcurrency": 5,
+  "skipExisting": true,
+  "generateManifest": true,
+  "manifestPath": "./manifest.json",
+  "logPath": "./upload-log.json"
+}

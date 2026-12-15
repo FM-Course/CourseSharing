@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Course data and prebuilt archives
+/content/
+/prepacked/
+
+# Legacy generated prepacked backups
+/update/data/prepacked/
+
+# Logs and runtime data
+logs/
+*.log
+/update/logs/
+/update/backups/
+/admin/server/sessions.db
+/admin/server/.pages-hash
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+build/
+out/
+
+# Local tooling / editor
+.claude/
+.superpowers/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Wrangler / Cloudflare local cache
+.wrangler/

@@ -100,6 +100,8 @@ function walkDir(dirPath, basePath, result) {
 
 function zipFolder(sourceDir, folderName, outputPath) {
   try {
+    // 先删除旧 ZIP，避免 zip -r 更新时保留已删除文件
+    if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
     const command = `cd "${sourceDir}" && zip -r "${outputPath}" "${folderName}/"`;
     console.log(`  执行: zip -r "${outputPath}" "${folderName}/"`);
     execSync(command, { stdio: 'pipe' });

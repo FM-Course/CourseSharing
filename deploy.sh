@@ -3,7 +3,8 @@
 # CourseSharing 一键部署脚本
 # 用法: bash deploy.sh [frontend|server|admin|nginx|content|all]
 #
-# 默认部署全部组件到 192.168.100.176
+# 默认部署全部组件到 172.16.184.40
+# 课程内容以服务器上的 content/ 为准，前端页面在服务器上基于该内容构建
 
 set -e
 
@@ -41,26 +42,58 @@ ensure_remote_dir() {
     ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" "mkdir -p $1"
 }
 
+# --- 服务器端内容构建辅助函数 --------------------------------------
+sync_content_build_scripts() {
+    info "同步内容扫描与预打包脚本..."
+    ensure_remote_dir "$SERVER_BASE/update/scripts"
+    rsync -avz --delete \
+        --exclude='.wrangler' \
+        -e "ssh $SSH_OPTS" \
+        "$LOCAL_ROOT/update/scripts/" \
+        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/update/scripts/"
+
+    rsync -avz -e "ssh $SSH_OPTS" \
+        "$LOCAL_ROOT/package.json" \
+        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/package.json"
+    ok "内容构建脚本同步完成"
+}
+
+refresh_server_content() {
+    info "在服务器上扫描并预打包课程内容（以服务器 content/ 为准）..."
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
+        "cd $SERVER_BASE && npm run content:scan && npm run content:prepackage"
+    ok "服务器内容状态已刷新"
+}
+
+build_frontend_on_server() {
+    info "在服务器上基于服务器内容生成课程页面并构建前端..."
+    ssh $SSH_OPTS "$SERVER_USER@$SERVER_HOST" \
+        "cd $SERVER_BASE/frontend && if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install; fi && npm run build"
+    ok "服务器端前端构建完成"
+}
+
 # --- 前端部署 ----------------------------------------------------
 deploy_frontend() {
-    if [ ! -f "$LOCAL_ROOT/build-data/state/index.json" ]; then
-        info "构建数据不存在，先扫描课程目录..."
-        cd "$LOCAL_ROOT"
-        npm run content:scan
-    fi
+    ensure_remote_dir "$SERVER_BASE/frontend"
 
-    info "构建前端..."
-    cd "$LOCAL_ROOT/frontend"
-    npm run build
-    ok "前端构建完成"
+    info "同步前端源码（不覆盖服务器课程内容与生成产物）..."
+    rsync -avz --delete \
+        --exclude='node_modules' \
+        --exclude='.git' \
+        --exclude='.env' \
+        --exclude='docs/.vitepress/dist' \
+        --exclude='docs/.vitepress/cache' \
+        --exclude='docs/.vitepress/.temp' \
+        --exclude='docs/courses/*.md' \
+        --exclude='docs/.vitepress/public/manifest.json' \
+        -e "ssh $SSH_OPTS" \
+        "$LOCAL_ROOT/frontend/" \
+        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/frontend/"
+    ok "前端源码同步完成"
 
-    ensure_remote_dir "$NGINX_ROOT"
-
-    info "同步前端静态文件..."
-    rsync -avz --delete -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/frontend/docs/.vitepress/dist/" \
-        "$SERVER_USER@$SERVER_HOST:$NGINX_ROOT/"
-    ok "前端同步完成"
+    sync_content_build_scripts
+    refresh_server_content
+    build_frontend_on_server
 }
 
 # --- 下载服务器部署 ------------------------------------------------
@@ -102,6 +135,10 @@ deploy_admin() {
         --exclude='node_modules' \
         --exclude='client/node_modules' \
         --exclude='.env' \
+        --exclude='server/.env' \
+        --exclude='server/sessions.db' \
+        --exclude='server/.pages-hash' \
+        --exclude='server/test-tmp' \
         -e "ssh $SSH_OPTS" \
         "$LOCAL_ROOT/admin/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/admin/"
@@ -112,34 +149,12 @@ deploy_admin() {
     ok "管理后台部署完成"
 }
 
-# --- 内容同步（可选）----------------------------------------------
+# --- 服务器内容刷新 -----------------------------------------------
 deploy_content() {
-    info "扫描内容变更..."
-    cd "$LOCAL_ROOT"
-    npm run content:scan
-    npm run content:prepackage
-    ok "内容扫描和预打包完成"
-
-    ensure_remote_dir "$SERVER_BASE/content"
-    ensure_remote_dir "$SERVER_BASE/prepacked"
-
-    info "同步课程内容..."
-    rsync -avz -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/content/" \
-        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/content/"
-
-    info "同步预打包文件..."
-    rsync -avz -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/prepacked/" \
-        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/prepacked/"
-
-    info "同步构建状态文件..."
-    ensure_remote_dir "$SERVER_BASE/build-data/state"
-    rsync -avz --delete -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/build-data/state/" \
-        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/build-data/state/"
-
-    ok "内容同步完成"
+    sync_content_build_scripts
+    refresh_server_content
+    build_frontend_on_server
+    ok "服务器内容与前端页面更新完成"
 }
 
 # --- Nginx 部署 ----------------------------------------------------
@@ -185,20 +200,19 @@ case "$COMPONENT" in
         deploy_nginx
         ;;
     all|full)
-        deploy_content
         deploy_frontend
         deploy_server
         deploy_admin
-        reload_nginx
+        deploy_nginx
         ;;
     *)
         echo "用法: bash deploy.sh [frontend|server|admin|nginx|content|all]"
         echo ""
-        echo "  frontend  — 仅部署前端静态站点"
+        echo "  frontend  — 同步前端源码并在服务器上基于服务器内容构建"
         echo "  server    — 仅部署下载服务器"
         echo "  admin     — 仅部署管理后台"
         echo "  nginx     — 仅同步 nginx.conf 并重载"
-        echo "  content   — 仅同步课程内容和 manifest"
+        echo "  content   — 在服务器上重新扫描内容、预打包并重建前端页面"
         echo "  all       — 部署全部组件（默认）"
         exit 1
         ;;

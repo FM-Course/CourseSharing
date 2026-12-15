@@ -143,12 +143,12 @@ rank: 1.3.2
 content/ changes → content:scan → build-data/state/index.json + courses/*.json + prepacked.json
                   → content:prepackage → prepacked/*.zip
                   → frontend/deploy (generate + build) → static site
-                  → bash deploy.sh (rsync to server / restart PM2)
+                  → bash deploy.sh (sync code to server, build frontend from server content)
 ```
 
 Two ways to trigger it:
 - **Admin panel**: `POST /api/update` (optional `force: true`) runs `content:scan` → change detection (manifest + edited pages) → `content:prepackage` → `frontend` `npm run deploy` serially with an in-process lock.
-- **Manual**: run the root npm scripts above, then `bash deploy.sh`.
+- **Manual / production**: deploy syncs code to the server; course content, state, and frontend pages are built on the server from the server's own `content/` via `bash deploy.sh frontend` or `bash deploy.sh content`.
 
 Legacy Cloudflare R2/Worker scripts in `update/scripts/` (`upload-*.js`, `manage-db.js`, `update-all.sh/.py`) are deprecated and no longer used.
 

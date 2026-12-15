@@ -12,7 +12,7 @@ CourseSharing/
 ├── server/               # 本地下载服务器（端口 8787）
 ├── admin/                # Web 管理后台（Vue 3 + Express.js）
 ├── update/               # 内容管理脚本（部分 R2 脚本已弃用）
-├── deploy.sh             # 一键部署脚本（rsync + SSH + PM2）
+├── deploy.sh             # 一键部署脚本（SSH + rsync 代码，服务器端基于服务器内容构建前端）
 ├── nginx.conf            # Nginx 反向代理配置
 └── package.json          # 根目录统一管理脚本
 ```
@@ -182,10 +182,10 @@ npm run content:prepackage
 1. 一键部署（推荐）：
    ```bash
    bash deploy.sh              # 部署全部组件
-   bash deploy.sh frontend     # 仅构建并同步前端静态站点
+   bash deploy.sh frontend     # 同步前端源码，在服务器上基于服务器课程内容构建
    bash deploy.sh server       # 仅同步下载服务器并重启 PM2
    bash deploy.sh admin        # 仅构建并同步管理后台，重启 PM2
-   bash deploy.sh content      # 扫描、预打包并同步 content/、prepacked/、build-data/manifest.json
+   bash deploy.sh content      # 在服务器上重新扫描并预打包服务器 content/，然后重建前端页面
    bash deploy.sh nginx        # 仅同步 nginx.conf 并重载 Nginx
    ```
 

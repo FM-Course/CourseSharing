@@ -39,8 +39,8 @@ CourseSharing/
 | 命令 | 说明 |
 |------|------|
 | `bash deploy.sh` / `bash deploy.sh all` | 部署全部组件（content + frontend + server + admin + nginx）到生产服务器 |
-| `bash deploy.sh content` | 扫描、预打包并同步 `content/`、`prepacked/`、`build-data/state/` |
-| `bash deploy.sh frontend` | 构建并同步前端静态站点 |
+| `bash deploy.sh content` | 在服务器上扫描/预打包服务器 `content/` 并重建前端页面（不覆盖服务器内容） |
+| `bash deploy.sh frontend` | 同步前端源码到服务器，并在服务器上基于服务器课程内容构建 |
 | `bash deploy.sh server` | 同步下载服务器并重启 PM2 服务 |
 | `bash deploy.sh admin` | 构建并同步管理后台，重启 PM2 服务 |
 | `bash deploy.sh nginx` | 同步 `nginx.conf` 并重载 Nginx |

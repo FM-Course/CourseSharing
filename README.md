@@ -11,7 +11,7 @@ CourseSharing/
 ├── frontend/             # VitePress 静态站点
 ├── server/               # 本地下载服务器（端口 8787）
 ├── admin/                # Web 管理后台（Vue 3 + Express.js）
-├── update/               # 内容管理脚本（部分 R2 脚本已弃用）
+├── update/               # 内容扫描、预打包与本地开发脚本
 ├── deploy.sh             # 一键部署脚本（SSH + rsync 代码，服务器端基于服务器内容构建前端）
 ├── nginx.conf            # Nginx 反向代理配置
 └── package.json          # 根目录统一管理脚本
@@ -26,7 +26,6 @@ CourseSharing/
 | 管理后台 | Vue 3 + Naive UI（前端）+ Express.js（API） |
 | Web 服务器 | Nginx 反向代理 + 静态文件服务 |
 | 进程管理 | PM2（生产环境） |
-| 远程存储（已弃用） | Cloudflare R2（仅保留历史脚本） |
 
 ## 请求流转（生产环境）
 
@@ -136,7 +135,7 @@ npm run test:watch      # 监听模式
 
 4. 执行更新：
    ```bash
-   npm run content:scan          # 扫描生成 build-data/manifest.json（合并文件树与课程元数据，不再生成 course-info.json）
+   npm run content:scan          # 扫描生成 build-data/state/（索引、单课程 JSON 与预打包状态）
    npm run content:prepackage    # 使用系统 zip 命令生成预打包 ZIP
    cd frontend && npm run deploy # 生成课程页面并构建静态站点
    ```
@@ -162,8 +161,7 @@ npm run content:prepackage
 | `npm run dev` | 启动前端 + 下载服务器 |
 | `npm run dev:frontend` | 仅启动前端 |
 | `npm run dev:server` | 仅启动下载服务器 |
-| `npm run content:scan` | 扫描课程目录，生成 `build-data/manifest.json`（含课程元数据） |
-| `npm run content:scan:manifest-only` | 仅生成 `update/data/manifest.json`（用于变化检测） |
+| `npm run content:scan` | 扫描课程目录，生成 `build-data/state/`（索引、单课程 JSON 与预打包状态） |
 | `npm run content:prepackage` | 使用系统 `zip` 命令生成预打包 ZIP 文件 |
 | `cd admin && npm run dev` | 启动管理后台 |
 | `cd admin/server && npm test` | 运行管理后台测试 |
@@ -208,10 +206,6 @@ npm run content:prepackage
 
 > 生产环境中，管理后台页面由 Nginx 的 `location ^~ /admin/` 直接从 `admin/client/dist/` 提供，Express 服务 (:3001) 只处理 `/admin/api/` 请求（`/api/*`、`/health`）。
 
-### Cloudflare R2（已弃用）
-
-早期的 Cloudflare R2 / Worker 方案已弃用。`update/scripts/upload-{incremental,prepacked,manifest}.js`、`manage-db.js` 和 `update-all.sh` / `update-all.py` 仅作历史参考保留，当前请使用本地服务器方案（`deploy.sh` 或管理后台触发的更新）。
-
 ---
 
 ## 数据文件说明
@@ -222,11 +216,9 @@ npm run content:prepackage
 | `state/courses/<Course>.json` | `build-data/state/courses/` | 单课程文件树 + 文件 hash（按课程增量更新） |
 | `state/prepacked.json` | `build-data/state/` | 预打包 ZIP 状态（大小、指纹、构建时间） |
 | `events/YYYY-MM.jsonl` | `build-data/events/` | 管理后台内容变更历史（只追加） |
-| `manifest.json` | `update/data/` | 旧版 `--manifest-only` 输出（已弃用，供旧变化检测） |
 | `prepacked/` | 根目录 | 预打包 ZIP（课程级 `<Course>.zip` 与一级子目录 `<Course>/<Sub>.zip`） |
 | `sessions.db` | `admin/server/` | 管理后台 SQLite session 存储 |
 | `download.log` / `access.log` | `server/logs/` | 下载日志 / 页面访问日志 |
-| `upload-*.deprecated.json` | `update/data/` | 旧 R2 上传记录（已弃用） |
 
 ---
 

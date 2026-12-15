@@ -74,7 +74,7 @@ export async function runUpdate() {
   try {
     const oldHash = getManifestHash();
 
-    await execAsync('npm run content:scan:manifest-only', PROJECT_ROOT);
+    await execAsync('npm run content:scan', PROJECT_ROOT);
 
     const newHash = getManifestHash();
     if (oldHash && oldHash === newHash) {

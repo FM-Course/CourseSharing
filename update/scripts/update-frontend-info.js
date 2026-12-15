@@ -275,32 +275,6 @@ function buildCourseRecord(contentDir, courseName, existingCourse) {
   };
 }
 
-/**
- * 生成树形 manifest（保留给遗留 manifest-only 模式），包含文件 hash。
- */
-function generateTreeManifest(contentDir) {
-  const courses = {};
-  let totalFiles = 0;
-  let totalSize = 0;
-
-  const courseDirs = fs.readdirSync(contentDir, { withFileTypes: true })
-    .filter(d => d.isDirectory());
-
-  for (const courseDir of courseDirs) {
-    const course = buildCourseRecord(contentDir, courseDir.name);
-    totalFiles += course.files;
-    totalSize += course.totalSize;
-    courses[courseDir.name] = course;
-  }
-
-  return {
-    version: new Date().toISOString(),
-    totalFiles,
-    totalSize,
-    courses
-  };
-}
-
 function readExistingCourses(coursesDir) {
   const courses = {};
   if (!fs.existsSync(coursesDir)) return courses;
@@ -438,24 +412,10 @@ function main(contentDir, dataDirOption) {
   return { index, courses: newCourses, changedSlugs, removedSlugs };
 }
 
-/**
- * 仅生成用于变化检测的旧版单文件清单（已弃用流程使用）。
- */
-function manifestOnly(contentDir) {
-  console.log('仅生成文件清单...');
-  const manifest = generateTreeManifest(contentDir);
-  const manifestOutput = path.resolve(
-    process.env.MANIFEST_ONLY_OUTPUT || path.join(__dirname, '..', 'data', 'manifest.json')
-  );
-  writeJsonAtomic(manifestOutput, manifest);
-  console.log(`清单保存到: ${manifestOutput}`);
-}
-
 function parseArguments() {
   const args = process.argv.slice(2);
   const options = {
     contentDir: path.join(PROJECT_ROOT, 'content'),
-    manifestOnly: false,
     dataDir: null
   };
 
@@ -466,8 +426,6 @@ function parseArguments() {
       options.contentDir = args[++i];
     } else if ((arg === '--data-dir' || arg === '--output') && i + 1 < args.length) {
       options.dataDir = args[++i];
-    } else if (arg === '--manifest-only') {
-      options.manifestOnly = true;
     } else if (arg === '--help' || arg === '-h') {
       showHelp();
       process.exit(0);
@@ -488,27 +446,20 @@ function showHelp() {
   --content_dir <路径>    content目录路径 (默认: <项目根>/content)
   --data-dir <路径>       build-data 目录路径 (默认: <项目根>/build-data)
   --output <路径>         --data-dir 的别名
-  --manifest-only        仅生成旧版单文件清单到 update/data/ (已弃用流程)
   --help, -h             显示此帮助信息
 `);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const options = parseArguments();
-  if (options.manifestOnly) {
-    manifestOnly(options.contentDir);
-  } else {
-    main(options.contentDir, options.dataDir);
-  }
+  main(options.contentDir, options.dataDir);
 }
 
 export {
-  generateTreeManifest,
   buildTree,
   computeDirStats,
   buildCourseRecord,
   computeCourseHash,
   stripChildrenForHash,
-  main,
-  manifestOnly
+  main
 };

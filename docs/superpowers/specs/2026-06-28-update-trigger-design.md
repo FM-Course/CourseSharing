@@ -8,11 +8,11 @@
 
 ## 1. 更新流水线
 
-当前流水线三步（无 Git/R2）：
+当前流水线三步：
 
 | 步骤 | 命令 | 说明 |
 |------|------|------|
-| 1. 扫描 | `npm run content:scan:manifest-only` | 扫描 `content/` 生成 `manifest.json` |
+| 1. 扫描 | `npm run content:scan` | 扫描 `content/` 生成构建状态 |
 | 2. 预打包 | `npm run content:prepackage` | 为课程和一级子文件夹生成 ZIP |
 | 3. 构建 | `cd frontend && npm run deploy` | VitePress 构建静态站点 |
 
@@ -26,7 +26,7 @@
 POST /api/update (阻塞等待完成，最多 5 分钟)
         ↓
   1. 备份当前 manifest MD5 hash
-  2. npm run content:scan:manifest-only (生成新 manifest)
+  2. npm run content:scan (生成新构建状态)
   3. 对比 hash → 无变化则跳过后续步骤
   4. 有变化 → npm run content:prepackage → npm run build
         ↓
@@ -87,7 +87,7 @@ export async function runUpdate() {
     const oldHash = getManifestHash();
 
     // 2. 生成新 manifest
-    await execAsync('npm run content:scan:manifest-only', PROJECT_ROOT);
+    await execAsync('npm run content:scan', PROJECT_ROOT);
 
     // 3. 对比
     const newHash = getManifestHash();

@@ -19,7 +19,7 @@ CourseSharing/
 ├── frontend/             # VitePress static site
 ├── server/               # Local download server (port 8787)
 ├── admin/                # Admin panel — Vue 3 client + Express.js server (port 3001)
-├── update/               # Content scanning/prepacking scripts (R2 scripts deprecated)
+├── update/               # Content scanning/prepacking/dev scripts
 ├── deploy.sh             # One-command deploy (SSH + rsync + PM2)
 ├── nginx.conf            # Nginx reverse proxy configuration
 ├── COMMANDS.md           # Detailed command reference (authoritative for npm scripts)
@@ -31,13 +31,11 @@ CourseSharing/
 ### Root Directory
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start frontend (5173) + download server (8787) |
+| `npm run dev` | Start frontend (5173) + download server (8787) + admin panel (3001/5174) |
 | `npm run dev:frontend` | Start VitePress dev server only |
 | `npm run dev:server` | Start download server only |
 | `npm run content:scan` | Scan `content/`, generate split state under `build-data/state/` (`index.json`, `courses/*.json`, `prepacked.json`) |
-| `npm run content:scan:manifest-only` | Only generate `update/data/manifest.json` (for change detection) |
 | `npm run content:prepackage` | Regenerate all prepacked ZIPs into `prepacked/` (requires system `zip`) |
-| `npm run content:upload:prepacked` | Legacy R2 upload script (deprecated, kept for reference) |
 | `bash deploy.sh [frontend\|server\|admin\|content\|nginx\|all]` | Deploy components to the production server |
 
 ### Frontend (`frontend/`)
@@ -79,7 +77,7 @@ Browser → Nginx (:80)
 
 ### Download Server (`server/download-server.js`)
 
-A standalone Node.js HTTP server (no Express, no Cloudflare dependencies):
+A standalone Node.js HTTP server (no Express, no external cloud dependencies):
 - `GET /file/<CourseName>/path/to/file` — serves a single file from `content/`
 - `GET /folder/<CourseName>` — serves prepacked course-level ZIP from `prepacked/`
 - `GET /folder/<CourseName>/Subfolder` — serves prepacked first-level subfolder ZIP
@@ -149,8 +147,6 @@ content/ changes → content:scan → build-data/state/index.json + courses/*.js
 Two ways to trigger it:
 - **Admin panel**: `POST /api/update` (optional `force: true`) runs `content:scan` → change detection (manifest + edited pages) → `content:prepackage` → `frontend` `npm run deploy` serially with an in-process lock.
 - **Manual / production**: deploy syncs code to the server; course content, state, and frontend pages are built on the server from the server's own `content/` via `bash deploy.sh frontend` or `bash deploy.sh content`.
-
-Legacy Cloudflare R2/Worker scripts in `update/scripts/` (`upload-*.js`, `manage-db.js`, `update-all.sh/.py`) are deprecated and no longer used.
 
 ### Category Constants
 

@@ -8,15 +8,9 @@ node_modules/
 # Generated build data used as frontend build input
 /build-data/
 
-# Legacy generated prepacked backups
-/update/data/prepacked/
-
 # Logs and runtime data
 logs/
 *.log
-/update/logs/
-/update/backups/
-/update/data/manifest.json
 /admin/server/sessions.db
 /admin/server/.pages-hash
 
@@ -38,6 +32,3 @@ out/
 *.swp
 .DS_Store
 Thumbs.db
-
-# Wrangler / Cloudflare local cache
-.wrangler/

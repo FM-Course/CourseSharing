@@ -5,7 +5,7 @@
 ```
 CourseSharing/
 ├── package.json              # 根目录 — 统一管理脚本
-├── deploy.sh                 # 一键部署脚本（SSH + rsync + PM2）
+├── deploy.sh                 # 一键部署脚本（SSH + rsync 代码 + PM2）
 ├── server/package.json       # 下载服务器 — 文件下载 + ZIP 打包
 ├── frontend/package.json     # 前端 — VitePress 开发/构建
 ├── admin/package.json        # 管理后台 — 同时启动 Vue 3 客户端 + Express.js 服务端
@@ -29,7 +29,6 @@ CourseSharing/
 | 命令 | 说明 |
 |------|------|
 | `npm run content:scan` | 扫描 `content/`，生成 `build-data/state/`（索引、单课程 JSON、预打包状态） |
-| `npm run content:scan:manifest-only` | 仅生成 `update/data/manifest.json`（用于变化检测，不更新前端数据；不进入 git） |
 | `npm run content:prepackage` | 按 `state/prepacked.json` 指纹增量生成预打包 ZIP 到 `prepacked/`（需要系统 `zip` 命令） |
 
 > 预打包目录结构：`prepacked/<Course>.zip`（课程级）与 `prepacked/<Course>/<Sub>.zip`（一级子目录）。
@@ -45,14 +44,6 @@ CourseSharing/
 | `bash deploy.sh admin` | 构建并同步管理后台，重启 PM2 服务 |
 | `bash deploy.sh nginx` | 同步 `nginx.conf` 并重载 Nginx |
 
-### 已弃用的 R2 上传命令
-
-`update/scripts/` 中的 R2 上传脚本已标记 `@DEPRECATED`，保留仅供历史参考：
-
-- `npm run content:upload:prepacked` / `content:upload:prepacked:local`（调用 `upload-prepacked.js`）
-- `update/scripts/upload-incremental.js`、`upload-manifest.js`、`manage-db.js`
-- `update/scripts/update-all.sh`、`update-all.py`（依赖已移除的 `update/package.json` 和 R2 流程，当前不可用）
-
 ---
 
 ## 前端命令 (`~/CourseSharing/frontend/`)
@@ -60,7 +51,7 @@ CourseSharing/
 | 命令 | 说明 |
 |------|------|
 | `npm run dev` | 生成课程页面 + 启动 VitePress 开发服务器 (5173) |
-| `npm run build` | 从 `build-data/manifest.json` 生成课程页面并构建到 `docs/.vitepress/dist/` |
+| `npm run build` | 从 `build-data/state/` 生成课程页面并构建到 `docs/.vitepress/dist/` |
 | `npm run preview` | 预览构建结果 |
 | `npm run generate` | 仅生成课程页面（默认读取 `../build-data/state/index.json` 及对应课程 JSON） |
 | `npm run deploy` | 生成页面 + 构建（等同于 generate + build） |
@@ -155,15 +146,3 @@ bash deploy.sh frontend
 bash deploy.sh content
 ```
 
----
-
-## 兼容别名对照
-
-部分旧命令已移除或更名，对应关系如下：
-
-| 旧命令 | 当前等价操作 |
-|--------|-------------|
-| `npm run update-frontend` | `npm run content:scan` |
-| `npm run dev:worker` | `npm run dev:server` |
-| `npm run upload` / `npm run update-all` | 已弃用，R2 上传流程不再使用；部署请用 `bash deploy.sh` |
-| `npm run release` | 不再提供，用 `content:scan` + `content:prepackage` + `frontend` 的 `npm run deploy` 替代 |

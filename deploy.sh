@@ -102,7 +102,6 @@ sync_content_build_scripts() {
     info "同步内容扫描与预打包脚本..."
     ensure_remote_dir "$SERVER_BASE/update/scripts"
     rsync -avz --delete \
-        --exclude='.wrangler' \
         -e "ssh $SSH_OPTS" \
         "$LOCAL_ROOT/update/scripts/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/update/scripts/"

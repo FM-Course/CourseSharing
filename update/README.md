@@ -47,7 +47,7 @@ node update/scripts/update-frontend-info.js --content_dir ./content
 ```
 
 输出：
-- `frontend/docs/.vitepress/public/manifest.json`（前端与下载服务使用，含文件树与课程元数据）
+- `build-data/manifest.json`（前端构建输入，含文件树与课程元数据；不进入 git）
 - 仅 `--manifest-only` 时输出 `update/data/manifest.json`
 
 不再生成 `course-info.json`。
@@ -59,7 +59,7 @@ npm run content:prepackage
 # 等价于 node update/scripts/prepackage-folders.js
 ```
 
-- 读取 `frontend/docs/.vitepress/public/manifest.json`
+- 读取 `build-data/manifest.json`（可用 `CONTENT_MANIFEST_PATH` 覆盖）
 - 使用系统 `zip` 命令（需已安装）生成 `prepacked/<Course>.zip` 和 `prepacked/<Course>/<Sub>.zip`
 - 回写 manifest 中的 `prepackage.size` 字段
 

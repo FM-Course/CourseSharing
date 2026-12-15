@@ -136,7 +136,7 @@ npm run test:watch      # 监听模式
 
 4. 执行更新：
    ```bash
-   npm run content:scan          # 扫描生成 manifest.json（合并文件树与课程元数据，不再生成 course-info.json）
+   npm run content:scan          # 扫描生成 build-data/manifest.json（合并文件树与课程元数据，不再生成 course-info.json）
    npm run content:prepackage    # 使用系统 zip 命令生成预打包 ZIP
    cd frontend && npm run deploy # 生成课程页面并构建静态站点
    ```
@@ -162,7 +162,7 @@ npm run content:prepackage
 | `npm run dev` | 启动前端 + 下载服务器 |
 | `npm run dev:frontend` | 仅启动前端 |
 | `npm run dev:server` | 仅启动下载服务器 |
-| `npm run content:scan` | 扫描课程目录，生成 manifest.json（含课程元数据） |
+| `npm run content:scan` | 扫描课程目录，生成 `build-data/manifest.json`（含课程元数据） |
 | `npm run content:scan:manifest-only` | 仅生成 `update/data/manifest.json`（用于变化检测） |
 | `npm run content:prepackage` | 使用系统 `zip` 命令生成预打包 ZIP 文件 |
 | `cd admin && npm run dev` | 启动管理后台 |
@@ -185,7 +185,7 @@ npm run content:prepackage
    bash deploy.sh frontend     # 仅构建并同步前端静态站点
    bash deploy.sh server       # 仅同步下载服务器并重启 PM2
    bash deploy.sh admin        # 仅构建并同步管理后台，重启 PM2
-   bash deploy.sh content      # 扫描、预打包并同步 content/、prepacked/、manifest.json
+   bash deploy.sh content      # 扫描、预打包并同步 content/、prepacked/、build-data/manifest.json
    bash deploy.sh nginx        # 仅同步 nginx.conf 并重载 Nginx
    ```
 
@@ -218,7 +218,7 @@ npm run content:prepackage
 
 | 文件 | 位置 | 说明 |
 |------|------|------|
-| `manifest.json` | `frontend/docs/.vitepress/public/` | 课程文件树 + 元数据（自动生成，前端与下载服务实际使用） |
+| `manifest.json` | `build-data/` | 课程文件树 + 元数据（自动生成，前端构建输入；不进入 git） |
 | `manifest.json` | `update/data/` | 扫描生成的副本（`--manifest-only` 输出，供变化检测） |
 | `prepacked/` | 根目录 | 预打包 ZIP（课程级 `<Course>.zip` 与一级子目录 `<Course>/<Sub>.zip`） |
 | `sessions.db` | `admin/server/` | 管理后台 SQLite session 存储 |

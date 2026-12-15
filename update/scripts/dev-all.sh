@@ -3,7 +3,8 @@
 # 一键启动本地开发环境
 # 同时启动前端预览和下载服务器
 
-cd ~/CourseSharing
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$PROJECT_ROOT"
 
 echo "========================================"
 echo "启动本地开发环境"
@@ -33,8 +34,11 @@ if [ ! -d "server/node_modules" ]; then
 fi
 
 # 启动前端（后台运行）
+echo "扫描课程目录生成构建数据..."
+npm run content:scan
+
 echo "启动前端预览 (端口 5173)..."
-cd ~/CourseSharing/frontend
+cd "$PROJECT_ROOT/frontend"
 npm run dev &
 FRONTEND_PID=$!
 echo "Frontend PID: $FRONTEND_PID"
@@ -44,7 +48,7 @@ sleep 3
 
 # 启动下载服务器（后台运行）
 echo "启动下载服务器 (端口 8787)..."
-cd ~/CourseSharing/server
+cd "$PROJECT_ROOT/server"
 node download-server.js &
 SERVER_PID=$!
 echo "Server PID: $SERVER_PID"

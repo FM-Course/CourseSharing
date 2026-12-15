@@ -5,6 +5,9 @@ node_modules/
 /content/
 /prepacked/
 
+# Generated build data used as frontend build input
+/build-data/
+
 # Legacy generated prepacked backups
 /update/data/prepacked/
 
@@ -13,6 +16,7 @@ logs/
 *.log
 /update/logs/
 /update/backups/
+/update/data/manifest.json
 /admin/server/sessions.db
 /admin/server/.pages-hash
 

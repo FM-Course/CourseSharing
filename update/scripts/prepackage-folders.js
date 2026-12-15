@@ -6,8 +6,8 @@
  * 功能：
  * 1. 读取树形 manifest.json
  * 2. 两级预打包：课程级 + 课程内一级子文件夹
- * 3. 路径命名 ZIP，存储在 update/data/prepacked/
- * 4. 更新 manifest.json 中 prepackage.size 字段
+ * 3. 输出到项目根目录 prepacked/（课程级 + 一级子文件夹）
+ * 4. 更新 build-data/manifest.json 中 prepackage.size 字段
  */
 
 import fs from 'fs';
@@ -19,10 +19,12 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const PROJECT_ROOT = path.join(__dirname, '..', '..');
+
 const CONFIG = {
-  contentDir: path.join(__dirname, '..', '..', 'content'),
-  manifestPath: path.join(__dirname, '..', '..', 'frontend', 'docs', '.vitepress', 'public', 'manifest.json'),
-  prepackedDir: path.join(__dirname, '..', '..', 'prepacked'),
+  contentDir: path.join(PROJECT_ROOT, 'content'),
+  manifestPath: path.resolve(process.env.CONTENT_MANIFEST_PATH || path.join(PROJECT_ROOT, 'build-data', 'manifest.json')),
+  prepackedDir: path.join(PROJECT_ROOT, 'prepacked'),
 };
 
 function ensureDirectoryExists(dirPath) {

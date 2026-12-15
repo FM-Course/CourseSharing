@@ -6,8 +6,9 @@
   "main": "upload-incremental.js",
   "scripts": {
     "dev": "bash update/scripts/dev-all.sh",
-    "dev:frontend": "cd frontend && npm run dev",
+    "dev:frontend": "npm run content:scan && cd frontend && npm run dev",
     "dev:server": "cd server && node download-server.js",
+    "build:frontend": "npm run content:scan && cd frontend && npm run build",
     "content:scan": "node update/scripts/update-frontend-info.js",
     "content:scan:manifest-only": "node update/scripts/update-frontend-info.js --manifest-only",
     "content:prepackage": "node update/scripts/prepackage-folders.js",

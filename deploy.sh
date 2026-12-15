@@ -43,6 +43,12 @@ ensure_remote_dir() {
 
 # --- 前端部署 ----------------------------------------------------
 deploy_frontend() {
+    if [ ! -f "$LOCAL_ROOT/build-data/manifest.json" ]; then
+        info "构建数据不存在，先扫描课程目录..."
+        cd "$LOCAL_ROOT"
+        npm run content:scan
+    fi
+
     info "构建前端..."
     cd "$LOCAL_ROOT/frontend"
     npm run build
@@ -127,11 +133,11 @@ deploy_content() {
         "$LOCAL_ROOT/prepacked/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/prepacked/"
 
-    info "同步前端数据文件..."
-    ensure_remote_dir "$SERVER_BASE/frontend/docs/.vitepress/public"
+    info "同步构建数据文件..."
+    ensure_remote_dir "$SERVER_BASE/build-data"
     rsync -avz -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/frontend/docs/.vitepress/public/manifest.json" \
-        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/frontend/docs/.vitepress/public/manifest.json"
+        "$LOCAL_ROOT/build-data/manifest.json" \
+        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/build-data/manifest.json"
 
     ok "内容同步完成"
 }

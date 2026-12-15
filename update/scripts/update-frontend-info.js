@@ -14,6 +14,8 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
+const DEFAULT_MANIFEST_OUTPUT = path.join(PROJECT_ROOT, 'build-data', 'manifest.json');
 
 /**
  * 递归构建目录树节点
@@ -241,14 +243,16 @@ function ensureDirectoryExists(dirPath) {
 /**
  * 主函数
  */
-function main(contentDir) {
+function main(contentDir, outputPath) {
   console.log('开始更新前端信息...');
 
   // 生成树形 manifest
   console.log('1. 生成文件清单和课程信息...');
   const manifest = generateTreeManifest(contentDir);
 
-  const manifestOutput = path.join(__dirname, '..', '..', 'frontend', 'docs', '.vitepress', 'public', 'manifest.json');
+  const manifestOutput = path.resolve(
+    outputPath || process.env.MANIFEST_OUTPUT || process.env.CONTENT_MANIFEST_PATH || DEFAULT_MANIFEST_OUTPUT
+  );
   ensureDirectoryExists(path.dirname(manifestOutput));
 
   // 变化检测：与现有 manifest 比较 courses（忽略 version 和 prepackage.size）
@@ -272,6 +276,31 @@ function main(contentDir) {
   }
 
   if (changed) {
+    // 对内容未变化的课程保留原有预打包大小，避免误判需要重新打包；
+    // 内容有变化的课程保持 size=0，让 prepackage 脚本重新打包。
+    if (fs.existsSync(manifestOutput)) {
+      try {
+        const existing = JSON.parse(fs.readFileSync(manifestOutput, 'utf8'));
+        for (const [courseName, course] of Object.entries(manifest.courses || {})) {
+          const oldCourse = existing.courses?.[courseName];
+          if (!oldCourse) continue;
+          const newNorm = normalizeForCompare({ [courseName]: course });
+          const oldNorm = normalizeForCompare({ [courseName]: oldCourse });
+          if (JSON.stringify(newNorm) !== JSON.stringify(oldNorm)) continue;
+          if (oldCourse.prepackage?.size) {
+            course.prepackage = { ...(course.prepackage || {}), size: oldCourse.prepackage.size };
+          }
+          for (const [childName, child] of Object.entries(course.children || {})) {
+            const oldChild = oldCourse.children?.[childName];
+            if (child.type === 'folder' && oldChild?.prepackage?.size) {
+              child.prepackage = { ...(child.prepackage || {}), size: oldChild.prepackage.size };
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('无法读取现有 manifest 的预打包信息:', error.message);
+      }
+    }
     fs.writeFileSync(manifestOutput, JSON.stringify(manifest, null, 4));
     console.log(`\x1B[32mmanifest.json 已保存到: ${manifestOutput}\x1B[0m`);
   }
@@ -337,7 +366,9 @@ function manifestOnly(contentDir) {
   console.log('仅生成文件清单...');
   const manifest = generateTreeManifest(contentDir);
 
-  const manifestOutput = path.join(__dirname, '..', 'data', 'manifest.json');
+  const manifestOutput = path.resolve(
+    process.env.MANIFEST_ONLY_OUTPUT || path.join(__dirname, '..', 'data', 'manifest.json')
+  );
   ensureDirectoryExists(path.dirname(manifestOutput));
   fs.writeFileSync(manifestOutput, JSON.stringify(manifest, null, 4));
   console.log(`清单保存到: ${manifestOutput}`);
@@ -347,8 +378,9 @@ function manifestOnly(contentDir) {
 function parseArguments() {
   const args = process.argv.slice(2);
   const options = {
-    contentDir: path.join(__dirname, '..', '..', 'content'),
-    manifestOnly: false
+    contentDir: path.join(PROJECT_ROOT, 'content'),
+    manifestOnly: false,
+    outputPath: null
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -356,6 +388,8 @@ function parseArguments() {
 
     if (arg === '--content_dir' && i + 1 < args.length) {
       options.contentDir = args[++i];
+    } else if (arg === '--output' && i + 1 < args.length) {
+      options.outputPath = args[++i];
     } else if (arg === '--manifest-only') {
       options.manifestOnly = true;
     } else if (arg === '--help' || arg === '-h') {
@@ -375,8 +409,9 @@ function showHelp() {
   node update-frontend-info.js [选项]
 
 选项:
-  --content_dir <路径>    content目录路径 (默认: ../../content)
-  --manifest-only        仅生成文件清单到 update/data/
+  --content_dir <路径>    content目录路径 (默认: <项目根>/content)
+  --output <路径>          manifest 输出路径 (默认: <项目根>/build-data/manifest.json)
+  --manifest-only        仅生成文件清单到 update/data/ (用于变化检测)
   --help, -h            显示此帮助信息
 `);
 }
@@ -388,7 +423,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (options.manifestOnly) {
     manifestOnly(options.contentDir);
   } else {
-    main(options.contentDir);
+    main(options.contentDir, options.outputPath);
   }
 }
 

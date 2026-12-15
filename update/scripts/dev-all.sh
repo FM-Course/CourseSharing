@@ -44,7 +44,7 @@ FRONTEND_PID=$!
 echo "Frontend PID: $FRONTEND_PID"
 
 # 等待前端启动
-sleep 3
+sleep 5
 
 # 启动下载服务器（后台运行）
 echo "启动下载服务器 (端口 8787)..."

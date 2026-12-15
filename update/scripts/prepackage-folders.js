@@ -4,10 +4,10 @@
  * 预打包文件夹脚本
  *
  * 功能：
- * 1. 读取树形 manifest.json
+ * 1. 读取 build-data/state/index.json 与 courses/<slug>.json
  * 2. 两级预打包：课程级 + 课程内一级子文件夹
- * 3. 输出到项目根目录 prepacked/（课程级 + 一级子文件夹）
- * 4. 更新 build-data/manifest.json 中 prepackage.size 字段
+ * 3. 输出 ZIP 到项目根目录 prepacked/
+ * 4. 更新 build-data/state/prepacked.json（sourceHash 基于文件路径+mtime+size 指纹）
  */
 
 import fs from 'fs';
@@ -18,18 +18,43 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 const PROJECT_ROOT = path.join(__dirname, '..', '..');
+const SCHEMA_VERSION = 2;
 
-const CONFIG = {
-  contentDir: path.join(PROJECT_ROOT, 'content'),
-  manifestPath: path.resolve(process.env.CONTENT_MANIFEST_PATH || path.join(PROJECT_ROOT, 'build-data', 'manifest.json')),
-  prepackedDir: path.join(PROJECT_ROOT, 'prepacked'),
-};
+function getConfig() {
+  const buildDataDir = path.resolve(
+    process.env.BUILD_DATA_DIR || path.join(PROJECT_ROOT, 'build-data')
+  );
+  return {
+    contentDir: path.join(PROJECT_ROOT, 'content'),
+    prepackedDir: path.join(PROJECT_ROOT, 'prepacked'),
+    stateDir: path.join(buildDataDir, 'state'),
+    indexPath: path.join(buildDataDir, 'state', 'index.json'),
+    coursesDir: path.join(buildDataDir, 'state', 'courses'),
+    prepackedStatePath: path.join(buildDataDir, 'state', 'prepacked.json')
+  };
+}
 
 function ensureDirectoryExists(dirPath) {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true });
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  ensureDirectoryExists(path.dirname(filePath));
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 4));
+  fs.renameSync(tmpPath, filePath);
+}
+
+function readJson(filePath, fallback = null) {
+  if (!fs.existsSync(filePath)) return fallback;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    console.error(`读取 JSON 失败: ${filePath}: ${error.message}`);
+    return fallback;
   }
 }
 
@@ -44,15 +69,13 @@ function checkZipCommand() {
 }
 
 /**
- * 计算文件夹内容的 mtime+size 指纹
- * 用于检测文件夹内容是否变化
+ * 计算文件夹内容指纹（relPath + mtimeMs + size），用于判断 ZIP 是否需要重建。
  */
 function computeFolderFingerprint(folderPath) {
   if (!fs.existsSync(folderPath)) return '';
 
   const entries = [];
   walkDir(folderPath, folderPath, entries);
-
   const parts = entries.map(e => `${e.relPath}:${e.mtimeMs}:${e.size}`);
   parts.sort();
   return crypto.createHash('sha256').update(parts.join('|')).digest('hex');
@@ -93,6 +116,20 @@ function formatSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+function countCourseFiles(courseData, courseDir) {
+  if (courseData && typeof courseData.files === 'number') return courseData.files;
+  if (!fs.existsSync(courseDir)) return 0;
+  let count = 0;
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(path.join(dir, entry.name));
+      else if (entry.isFile() && entry.name !== 'README.md') count++;
+    }
+  };
+  walk(courseDir);
+  return count;
+}
+
 function main() {
   console.log('开始预打包 (课程级 + 一级子文件夹)...\n');
 
@@ -100,60 +137,70 @@ function main() {
     process.exit(1);
   }
 
+  const CONFIG = getConfig();
   ensureDirectoryExists(CONFIG.prepackedDir);
+  ensureDirectoryExists(CONFIG.stateDir);
 
-  if (!fs.existsSync(CONFIG.manifestPath)) {
-    console.error(`错误: manifest.json 不存在: ${CONFIG.manifestPath}`);
+  if (!fs.existsSync(CONFIG.indexPath)) {
+    console.error(`错误: 构建状态不存在: ${CONFIG.indexPath}`);
     console.error('请先运行: npm run content:scan');
     process.exit(1);
   }
 
-  const manifestData = fs.readFileSync(CONFIG.manifestPath, 'utf8');
-  const manifest = JSON.parse(manifestData);
-  const courses = manifest.courses || {};
+  const index = readJson(CONFIG.indexPath);
+  const prepackedState = readJson(CONFIG.prepackedStatePath, {
+    schemaVersion: SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    items: {}
+  });
+  prepackedState.schemaVersion = SCHEMA_VERSION;
+  prepackedState.items = prepackedState.items || {};
 
+  const courses = index?.courses || {};
   let totalNew = 0;
   let totalSkip = 0;
+  let changed = false;
 
-  for (const [courseName, courseNode] of Object.entries(courses)) {
+  for (const courseName of Object.keys(courses)) {
     const courseDir = path.join(CONFIG.contentDir, courseName);
     if (!fs.existsSync(courseDir)) continue;
+
+    const courseDataPath = path.join(CONFIG.coursesDir, `${courseName}.json`);
+    const courseData = readJson(courseDataPath, null);
+    const courseItemKey = `${courseName}.zip`;
 
     console.log(`课程: ${courseName}`);
 
     // --- 1. 课程级预打包 ---
-    const courseZipName = `${courseName}.zip`;
-    const courseZipPath = path.join(CONFIG.prepackedDir, courseZipName);
+    const courseZipPath = path.join(CONFIG.prepackedDir, courseItemKey);
+    const courseFingerprint = computeFolderFingerprint(courseDir);
+    const existingCourseItem = prepackedState.items[courseItemKey];
+    const courseNeedsRepack = !fs.existsSync(courseZipPath)
+      || !existingCourseItem
+      || existingCourseItem.sourceHash !== courseFingerprint;
 
-    // 检查是否需要重新打包（通过指纹比较）
-    let needsRepack = true;
-    if (fs.existsSync(courseZipPath)) {
-      const currentFingerprint = computeFolderFingerprint(courseDir);
-      const existingFingerprint = computeZipFingerprint(courseZipPath);
-      // 简化：如果 ZIP 存在且文件夹指纹与上次一致则跳过
-      // 这里用 ZIP 的 mtime 作为简单判断
-      if (courseNode.prepackage && courseNode.prepackage.size > 0) {
-        // 已打包过且 manifest 中有记录，跳过
-        needsRepack = false;
-      }
-    }
-
-    if (needsRepack) {
-      console.log(`  [课程级] 打包: ${courseZipName}`);
+    if (courseNeedsRepack) {
+      console.log(`  [课程级] 打包: ${courseItemKey}`);
       const success = zipFolder(CONFIG.contentDir, courseName, courseZipPath);
       if (success) {
         const stat = fs.statSync(courseZipPath);
-        courseNode.prepackage.size = stat.size;
+        prepackedState.items[courseItemKey] = {
+          size: stat.size,
+          fileCount: countCourseFiles(courseData, courseDir),
+          sourceHash: courseFingerprint,
+          builtAt: new Date().toISOString()
+        };
+        changed = true;
         console.log(`    ✓ ${formatSize(stat.size)}`);
         totalNew++;
       }
     } else {
-      console.log(`  [课程级] 跳过 (已有): ${courseZipName}`);
+      console.log(`  [课程级] 跳过 (未变化): ${courseItemKey}`);
       totalSkip++;
     }
 
     // --- 2. 一级子文件夹预打包 ---
-    const children = courseNode.children || {};
+    const children = courseData?.children || {};
     for (const [childName, childNode] of Object.entries(children)) {
       if (childNode.type !== 'folder') continue;
 
@@ -163,52 +210,55 @@ function main() {
       const subZipRelDir = path.join(CONFIG.prepackedDir, courseName);
       ensureDirectoryExists(subZipRelDir);
 
-      const subZipName = `${childName}.zip`;
-      const subZipPath = path.join(subZipRelDir, subZipName);
-
-      let subNeedsRepack = true;
-      if (fs.existsSync(subZipPath) && childNode.prepackage && childNode.prepackage.size > 0) {
-        subNeedsRepack = false;
-      }
+      const subItemKey = `${courseName}/${childName}.zip`;
+      const subZipPath = path.join(CONFIG.prepackedDir, subItemKey);
+      const subFingerprint = computeFolderFingerprint(subDir);
+      const existingSubItem = prepackedState.items[subItemKey];
+      const subNeedsRepack = !fs.existsSync(subZipPath)
+        || !existingSubItem
+        || existingSubItem.sourceHash !== subFingerprint;
 
       if (subNeedsRepack) {
-        console.log(`  [子文件夹] 打包: ${courseName}/${childName}.zip (${childNode.files} 个文件)`);
+        console.log(`  [子文件夹] 打包: ${subItemKey} (${childNode.files || 0} 个文件)`);
         const success = zipFolder(courseDir, childName, subZipPath);
         if (success) {
           const stat = fs.statSync(subZipPath);
-          childNode.prepackage.size = stat.size;
+          prepackedState.items[subItemKey] = {
+            size: stat.size,
+            fileCount: childNode.files || 0,
+            sourceHash: subFingerprint,
+            builtAt: new Date().toISOString()
+          };
+          changed = true;
           console.log(`    ✓ ${formatSize(stat.size)}`);
           totalNew++;
         }
       } else {
-        console.log(`  [子文件夹] 跳过 (已有): ${courseName}/${childName}.zip`);
+        console.log(`  [子文件夹] 跳过 (未变化): ${subItemKey}`);
         totalSkip++;
       }
     }
   }
 
-  // 写回 manifest
-  fs.writeFileSync(CONFIG.manifestPath, JSON.stringify(manifest, null, 4));
-  console.log(`\n已更新 manifest.json: ${CONFIG.manifestPath}`);
+  for (const itemKey of Object.keys(prepackedState.items)) {
+    if (!fs.existsSync(path.join(CONFIG.prepackedDir, itemKey))) {
+      delete prepackedState.items[itemKey];
+      changed = true;
+    }
+  }
 
+  if (changed || !fs.existsSync(CONFIG.prepackedStatePath)) {
+    prepackedState.generatedAt = new Date().toISOString();
+    writeJsonAtomic(CONFIG.prepackedStatePath, prepackedState);
+  }
+
+  console.log(`\n已更新预打包状态: ${CONFIG.prepackedStatePath}`);
   console.log('\n' + '='.repeat(50));
   console.log('预打包完成！');
   console.log('='.repeat(50));
   console.log(`新打包: ${totalNew}`);
   console.log(`跳过: ${totalSkip}`);
   console.log(`预打包目录: ${CONFIG.prepackedDir}`);
-}
-
-/**
- * 获取已存在 ZIP 的指纹（简单用 mtime）
- */
-function computeZipFingerprint(zipPath) {
-  try {
-    const stat = fs.statSync(zipPath);
-    return `${stat.mtimeMs}:${stat.size}`;
-  } catch {
-    return '';
-  }
 }
 
 main();

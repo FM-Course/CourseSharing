@@ -28,9 +28,9 @@ CourseSharing/
 
 | 命令 | 说明 |
 |------|------|
-| `npm run content:scan` | 扫描 `content/`，生成 `build-data/manifest.json`（含课程元数据） |
+| `npm run content:scan` | 扫描 `content/`，生成 `build-data/state/`（索引、单课程 JSON、预打包状态） |
 | `npm run content:scan:manifest-only` | 仅生成 `update/data/manifest.json`（用于变化检测，不更新前端数据；不进入 git） |
-| `npm run content:prepackage` | 为所有课程和一级子文件夹生成预打包 ZIP 到 `prepacked/`（需要系统 `zip` 命令） |
+| `npm run content:prepackage` | 按 `state/prepacked.json` 指纹增量生成预打包 ZIP 到 `prepacked/`（需要系统 `zip` 命令） |
 
 > 预打包目录结构：`prepacked/<Course>.zip`（课程级）与 `prepacked/<Course>/<Sub>.zip`（一级子目录）。
 
@@ -39,7 +39,7 @@ CourseSharing/
 | 命令 | 说明 |
 |------|------|
 | `bash deploy.sh` / `bash deploy.sh all` | 部署全部组件（content + frontend + server + admin + nginx）到生产服务器 |
-| `bash deploy.sh content` | 扫描、预打包并同步 `content/`、`prepacked/`、`build-data/manifest.json` |
+| `bash deploy.sh content` | 扫描、预打包并同步 `content/`、`prepacked/`、`build-data/state/` |
 | `bash deploy.sh frontend` | 构建并同步前端静态站点 |
 | `bash deploy.sh server` | 同步下载服务器并重启 PM2 服务 |
 | `bash deploy.sh admin` | 构建并同步管理后台，重启 PM2 服务 |
@@ -62,7 +62,7 @@ CourseSharing/
 | `npm run dev` | 生成课程页面 + 启动 VitePress 开发服务器 (5173) |
 | `npm run build` | 从 `build-data/manifest.json` 生成课程页面并构建到 `docs/.vitepress/dist/` |
 | `npm run preview` | 预览构建结果 |
-| `npm run generate` | 仅生成课程页面（默认读取 `../build-data/manifest.json`，可用 `CONTENT_MANIFEST_PATH` 覆盖） |
+| `npm run generate` | 仅生成课程页面（默认读取 `../build-data/state/index.json` 及对应课程 JSON） |
 | `npm run deploy` | 生成页面 + 构建（等同于 generate + build） |
 
 ---

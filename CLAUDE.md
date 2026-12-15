@@ -34,7 +34,7 @@ CourseSharing/
 | `npm run dev` | Start frontend (5173) + download server (8787) |
 | `npm run dev:frontend` | Start VitePress dev server only |
 | `npm run dev:server` | Start download server only |
-| `npm run content:scan` | Scan `content/`, generate `build-data/manifest.json` (file tree + course metadata; no course-info.json) |
+| `npm run content:scan` | Scan `content/`, generate split state under `build-data/state/` (`index.json`, `courses/*.json`, `prepacked.json`) |
 | `npm run content:scan:manifest-only` | Only generate `update/data/manifest.json` (for change detection) |
 | `npm run content:prepackage` | Regenerate all prepacked ZIPs into `prepacked/` (requires system `zip`) |
 | `npm run content:upload:prepacked` | Legacy R2 upload script (deprecated, kept for reference) |
@@ -140,7 +140,7 @@ rank: 1.3.2
 ### Content Update Pipeline
 
 ```
-content/ changes → content:scan → build-data/manifest.json (file tree + course metadata)
+content/ changes → content:scan → build-data/state/index.json + courses/*.json + prepacked.json
                   → content:prepackage → prepacked/*.zip
                   → frontend/deploy (generate + build) → static site
                   → bash deploy.sh (rsync to server / restart PM2)

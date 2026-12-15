@@ -218,8 +218,11 @@ npm run content:prepackage
 
 | 文件 | 位置 | 说明 |
 |------|------|------|
-| `manifest.json` | `build-data/` | 课程文件树 + 元数据（自动生成，前端构建输入；不进入 git） |
-| `manifest.json` | `update/data/` | 扫描生成的副本（`--manifest-only` 输出，供变化检测） |
+| `state/index.json` | `build-data/state/` | 课程索引 + 当前内容版本（自动生成，前端构建输入；不进入 git） |
+| `state/courses/<Course>.json` | `build-data/state/courses/` | 单课程文件树 + 文件 hash（按课程增量更新） |
+| `state/prepacked.json` | `build-data/state/` | 预打包 ZIP 状态（大小、指纹、构建时间） |
+| `events/YYYY-MM.jsonl` | `build-data/events/` | 管理后台内容变更历史（只追加） |
+| `manifest.json` | `update/data/` | 旧版 `--manifest-only` 输出（已弃用，供旧变化检测） |
 | `prepacked/` | 根目录 | 预打包 ZIP（课程级 `<Course>.zip` 与一级子目录 `<Course>/<Sub>.zip`） |
 | `sessions.db` | `admin/server/` | 管理后台 SQLite session 存储 |
 | `download.log` / `access.log` | `server/logs/` | 下载日志 / 页面访问日志 |

@@ -43,7 +43,7 @@ ensure_remote_dir() {
 
 # --- 前端部署 ----------------------------------------------------
 deploy_frontend() {
-    if [ ! -f "$LOCAL_ROOT/build-data/manifest.json" ]; then
+    if [ ! -f "$LOCAL_ROOT/build-data/state/index.json" ]; then
         info "构建数据不存在，先扫描课程目录..."
         cd "$LOCAL_ROOT"
         npm run content:scan
@@ -133,11 +133,11 @@ deploy_content() {
         "$LOCAL_ROOT/prepacked/" \
         "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/prepacked/"
 
-    info "同步构建数据文件..."
-    ensure_remote_dir "$SERVER_BASE/build-data"
-    rsync -avz -e "ssh $SSH_OPTS" \
-        "$LOCAL_ROOT/build-data/manifest.json" \
-        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/build-data/manifest.json"
+    info "同步构建状态文件..."
+    ensure_remote_dir "$SERVER_BASE/build-data/state"
+    rsync -avz --delete -e "ssh $SSH_OPTS" \
+        "$LOCAL_ROOT/build-data/state/" \
+        "$SERVER_USER@$SERVER_HOST:$SERVER_BASE/build-data/state/"
 
     ok "内容同步完成"
 }

@@ -28,6 +28,31 @@ function hashFile(filePath) {
   return sha256(fs.readFileSync(filePath));
 }
 
+/**
+ * 快速内容指纹：只读取路径、大小和 mtime，不读取/哈希文件内容。
+ * 用于判断 content/ 是否可能发生变化。
+ */
+function computeContentMetaFingerprint(contentDir) {
+  const entries = [];
+  const walk = (dirPath, relativePath = '') => {
+    const items = fs.readdirSync(dirPath, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const item of items) {
+      const fullPath = path.join(dirPath, item.name);
+      const relPath = relativePath ? `${relativePath}/${item.name}` : item.name;
+      if (item.isDirectory()) {
+        entries.push(`d:${relPath}`);
+        walk(fullPath, relPath);
+      } else if (item.isFile()) {
+        const stat = fs.statSync(fullPath);
+        entries.push(`f:${relPath}:${stat.size}:${stat.mtimeMs}`);
+      }
+    }
+  };
+  walk(contentDir);
+  return sha256(entries.join('|'));
+}
+
 function ensureDirectoryExists(dirPath) {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true });
@@ -306,6 +331,7 @@ function main(contentDir, dataDirOption) {
   const oldIndex = readJson(indexPath, null);
   const oldCourses = readExistingCourses(coursesDir);
   const oldCourseMetas = oldIndex?.courses || {};
+  const contentFingerprint = computeContentMetaFingerprint(contentDir);
 
   const courseDirs = fs.readdirSync(contentDir, { withFileTypes: true })
     .filter(d => d.isDirectory())
@@ -365,14 +391,16 @@ function main(contentDir, dataDirOption) {
   const index = {
     schemaVersion: SCHEMA_VERSION,
     contentVersion,
-    generatedAt: hasAnyChange ? new Date().toISOString() : (oldIndex.generatedAt || new Date().toISOString()),
+    contentFingerprint,
+    generatedAt: hasAnyChange ? new Date().toISOString() : (oldIndex?.generatedAt || new Date().toISOString()),
     lastChangeId: oldIndex?.lastChangeId || null,
     totalFiles,
     totalSize,
     courses: indexCourses
   };
 
-  if (hasAnyChange || !fs.existsSync(indexPath)) {
+  const indexNeedsWrite = hasAnyChange || !fs.existsSync(indexPath) || oldIndex?.contentFingerprint !== contentFingerprint;
+  if (indexNeedsWrite) {
     writeJsonAtomic(indexPath, index);
   }
 
@@ -460,6 +488,7 @@ export {
   computeDirStats,
   buildCourseRecord,
   computeCourseHash,
+  computeContentMetaFingerprint,
   stripChildrenForHash,
   main
 };

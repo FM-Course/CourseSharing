@@ -1,9 +1,9 @@
 [submodule "admin"]
 	path = admin
-	url = ./admin
+	url = https://github.com/FM-Course/course-sharing-admin.git
 [submodule "frontend"]
 	path = frontend
-	url = ./frontend
+	url = https://github.com/FM-Course/course-sharing-web.git
 [submodule "server"]
 	path = server
-	url = ./server
+	url = https://github.com/FM-Course/course-sharing-server.git

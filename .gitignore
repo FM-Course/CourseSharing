@@ -24,6 +24,10 @@ dist/
 build/
 out/
 
+# Local-only deployment and backup scripts
+/deploy.sh
+/backup-server.sh
+
 # Local tooling / editor
 .claude/
 .superpowers/
